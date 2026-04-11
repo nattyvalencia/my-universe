@@ -415,31 +415,44 @@ export default function Universe() {
   const [logDate, setLogDate] = useState(getToday());
   const [loaded, setLoaded] = useState(false);
   const [showFlash, setShowFlash] = useState(false);
-  const [time, setTime] = useState(new Date());
+  const [time, setTime] = useState(null);
   const [editingNextStep, setEditingNextStep] = useState(false);
   const [nextStepDraft, setNextStepDraft] = useState("");
+  const [mounted, setMounted] = useState(false);
 
   useEffect(() => {
+    setMounted(true);
+    setTime(new Date());
+  }, []);
+
+  useEffect(() => {
+    (async () => {
+      try {
+        const res = await fetch("/api/data");
+        if (res.ok) {
+          const data = await res.json();
+          if (data.entries) setEntries(data.entries);
+          if (data.nextSteps) setNextSteps(data.nextSteps);
+        }
+      } catch (e) {}
+      setLoaded(true);
+    })();
+  }, []);
+
+  const saveToServer = useCallback(async (newEntries, newNextSteps) => {
     try {
-      const r = localStorage.getItem("universe-entries");
-      if (r) setEntries(JSON.parse(r));
+      await fetch("/api/data", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ entries: newEntries, nextSteps: newNextSteps }),
+      });
     } catch (e) {}
-    try {
-      const ns = localStorage.getItem("universe-nextsteps");
-      if (ns) setNextSteps(JSON.parse(ns));
-    } catch (e) {}
-    setLoaded(true);
   }, []);
 
   useEffect(() => {
     if (!loaded) return;
-    try { localStorage.setItem("universe-entries", JSON.stringify(entries)); } catch (e) {}
-  }, [entries, loaded]);
-
-  useEffect(() => {
-    if (!loaded) return;
-    try { localStorage.setItem("universe-nextsteps", JSON.stringify(nextSteps)); } catch (e) {}
-  }, [nextSteps, loaded]);
+    saveToServer(entries, nextSteps);
+  }, [entries, nextSteps, loaded, saveToServer]);
 
   useEffect(() => {
     const t = setInterval(() => setTime(new Date()), 60000);
@@ -453,8 +466,8 @@ export default function Universe() {
   const allSorted = [...entries].sort((a,b) => (b.date||"").localeCompare(a.date||"") || (b.ts||0) - (a.ts||0));
   const totalLogs = entries.length;
   const activeData = PROJECTS.find(p => p.id === activeProject);
-  const dayName = time.toLocaleDateString("en-GB", { weekday: "long" }).toLowerCase();
-  const timeStr = time.toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit" });
+  const dayName = time ? time.toLocaleDateString("en-GB", { weekday: "long" }).toLowerCase() : "";
+  const timeStr = time ? time.toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit" }) : "";
 
   const addEntry = () => {
     if (!logText.trim() || !activeProject) return;
@@ -511,6 +524,10 @@ export default function Universe() {
       `}</style>
 
       <div style={{ position: "relative", zIndex: 3, maxWidth: 460, margin: "0 auto", padding: "0 20px" }}>
+
+        {!mounted ? (
+          <div style={{ paddingTop: 100, textAlign: "center", fontSize: 14, color: textGhost, fontStyle: "italic" }}>loading universe...</div>
+        ) : (<>
 
         {/* ===== HOME ===== */}
         {view === "home" && (
@@ -671,6 +688,7 @@ export default function Universe() {
             <div style={{ height: 60 }} />
           </div>
         )}
+        </>)}
       </div>
     </div>
   );
